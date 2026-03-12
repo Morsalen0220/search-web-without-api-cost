@@ -71,6 +71,41 @@ const distributeLimit = (totalLimit: number, engineCount: number): number[] => {
     );
 };
 
+async function searchWithFallback(engine: string, query: string, limit: number): Promise<SearchResult[]> {
+    const searchFn = engineMap[engine as SupportedEngine];
+
+    if (!searchFn) {
+        console.warn(`Unsupported search engine: ${engine}`);
+        return [];
+    }
+
+    try {
+        const results = await searchFn(query, limit);
+        if (results.length > 0 || engine === 'duckduckgo') {
+            return results;
+        }
+
+        console.warn(`Engine ${engine} returned no results, falling back to duckduckgo`);
+    } catch (error) {
+        console.error(`Search failed for engine ${engine}:`, error);
+        if (engine === 'duckduckgo') {
+            return [];
+        }
+        console.warn(`Falling back from ${engine} to duckduckgo`);
+    }
+
+    const fallbackResults = await searchDuckDuckGo(query, limit).catch((fallbackError) => {
+        console.error(`Fallback search failed for engine ${engine}:`, fallbackError);
+        return [];
+    });
+
+    return fallbackResults.map((result) => ({
+        ...result,
+        engine: `${engine} (fallback: duckduckgo)`,
+        source: result.source ? `${result.source} [fallback]` : 'duckduckgo [fallback]',
+    }));
+}
+
 // 执行搜索
 export const executeSearch = async (query: string, engines: string[], limit: number): Promise<SearchResult[]> => {
     // Clean up the query string to ensure it won't cause issues due to spaces or special characters
@@ -87,17 +122,7 @@ export const executeSearch = async (query: string, engines: string[], limit: num
 
     const searchTasks = engines.map((engine, index) => {
         const engineLimit = limits[index];
-        const searchFn = engineMap[engine as SupportedEngine];
-
-        if (!searchFn) {
-            console.warn(`Unsupported search engine: ${engine}`);
-            return Promise.resolve([]);
-        }
-
-        return searchFn(query, engineLimit).catch(error => {
-            console.error(`Search failed for engine ${engine}:`, error);
-            return [];
-        });
+        return searchWithFallback(engine, query, engineLimit);
     });
 
     try {

@@ -66,7 +66,7 @@
 
     @media (min-width: 760px) {
       .row {
-        grid-template-columns: minmax(0, 1fr) 150px 220px;
+        grid-template-columns: minmax(0, 1fr) 120px 170px 170px;
       }
     }
 
@@ -195,6 +195,13 @@
         <div class="row">
           <input id="query" name="query" type="text" placeholder="Search anything..." value="Bangladesh news" required />
           <input id="limit" name="limit" type="number" min="1" max="50" value="5" />
+          <select id="timeframe" name="timeframe">
+            <option value="3" selected>Last 3 months</option>
+            <option value="1">Last 1 month</option>
+            <option value="6">Last 6 months</option>
+            <option value="12">Last 12 months</option>
+            <option value="0">All time</option>
+          </select>
           <select id="engine" name="engine"></select>
         </div>
         <button id="submit" type="submit">Search</button>
@@ -210,6 +217,7 @@
     const form = document.getElementById('search-form');
     const queryInput = document.getElementById('query');
     const limitInput = document.getElementById('limit');
+    const timeframeSelect = document.getElementById('timeframe');
     const engineSelect = document.getElementById('engine');
     const statusEl = document.getElementById('status');
     const resultsEl = document.getElementById('results');
@@ -301,6 +309,7 @@
           body: JSON.stringify({
             query: queryInput.value,
             limit: Number(limitInput.value) || 5,
+            timeframeMonths: Number(timeframeSelect.value),
             engines: [engineSelect.value]
           })
         });
@@ -310,7 +319,11 @@
           throw new Error(payload.error || 'Search failed');
         }
 
-        setStatus(`Found ${payload.totalResults} cleaned result(s) using ${payload.engines.join(', ')}.`);
+        const timeframeText = payload.timeframeMonths > 0
+          ? `Showing the last ${payload.timeframeMonths} month(s)`
+          : 'Showing all available time ranges';
+        const cutoffText = payload.cutoffDate ? ` from ${payload.cutoffDate}` : '';
+        setStatus(`${timeframeText}${cutoffText}. Found ${payload.totalResults} cleaned result(s) using ${payload.engines.join(', ')}.`);
         renderResults(payload);
       } catch (error) {
         setStatus(error.message || 'Search failed.');

@@ -12,7 +12,8 @@ import {config} from "./config.js";
 import { executeSearch, resolveSearchEngines, SUPPORTED_ENGINES } from "./tools/setupTools.js";
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { presentSearchResults } from './utils/searchPresentation.js';
+import { enhanceListStyleSummary, presentSearchResults } from './utils/searchPresentation.js';
+import { filterResultsByTimeframe } from './utils/timeframeFilter.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -120,6 +121,10 @@ async function main() {
       const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
       const limitInput = Number(req.body?.limit ?? 5);
       const limit = Number.isFinite(limitInput) ? Math.min(Math.max(Math.trunc(limitInput), 1), 50) : 5;
+      const timeframeInput = Number(req.body?.timeframeMonths ?? 3);
+      const timeframeMonths = Number.isFinite(timeframeInput)
+        ? Math.min(Math.max(Math.trunc(timeframeInput), 0), 24)
+        : 3;
       const enginesInput = Array.isArray(req.body?.engines)
         ? req.body.engines.filter((engine: unknown): engine is string => typeof engine === 'string')
         : undefined;
@@ -132,10 +137,17 @@ async function main() {
       try {
         const engines = resolveSearchEngines(enginesInput);
         const results = await executeSearch(query, engines, limit);
-        const presented = presentSearchResults(query, engines, results);
+        const timeframe = filterResultsByTimeframe(results, timeframeMonths);
+        let presented = presentSearchResults(query, engines, timeframe.results);
+        presented = await enhanceListStyleSummary(query, presented);
         res.json({
           query,
           engines,
+          timeframeMonths,
+          cutoffDate: timeframe.cutoffDate,
+          datedResultCount: timeframe.datedResultCount,
+          undatedResultCount: timeframe.undatedResultCount,
+          filteredOutCount: timeframe.filteredOutCount,
           totalResults: presented.results.length,
           results: presented.results,
           summary: presented.summary,
